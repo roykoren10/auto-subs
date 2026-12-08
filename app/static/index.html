@@ -104,6 +104,7 @@
     .pill.done { background: rgba(46, 160, 67, 0.2); color: #3fb950; }
     .pill.running { background: rgba(210, 153, 34, 0.2); color: #e3b341; }
     .pill.queued { background: rgba(124, 58, 237, 0.2); color: #a78bfa; }
+    .pill.cancelled { background: rgba(139, 148, 158, 0.2); color: var(--muted); }
     .pill.error { background: rgba(248, 81, 73, 0.2); color: var(--red); }
     .manifest-box {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -262,6 +263,13 @@
       refresh();
     }
 
+    async function cancelJob(videoKey, lang) {
+      await fetch(`/api/jobs/${encodeURIComponent(videoKey)}/${encodeURIComponent(lang)}/cancel`, {
+        method: "POST",
+      });
+      refresh();
+    }
+
     async function deleteJob(videoKey, lang) {
       await fetch(`/api/jobs/${encodeURIComponent(videoKey)}/${encodeURIComponent(lang)}`, {
         method: "DELETE",
@@ -330,8 +338,9 @@
                   <div class="meta">${escapeHtml(j.stage)} ${j.status === "running" ? `(${Math.round(j.progress)}%)` : ""}</div>
                 </div>
                 <div class="row">
-                  ${j.status === "done" ? `<a class="btn secondary" href="/api/srt/${encodeURIComponent(j.video_key)}/${encodeURIComponent(j.lang)}">Download .srt</a>` : ""}
-                  ${j.status === "error" && j.source_url ? `<button class="secondary" onclick='retryJob(${JSON.stringify(j.source_url)}, ${JSON.stringify(j.filename || "")}, ${JSON.stringify(j.lang)})'>Retry</button>` : ""}
+                  ${(j.status === "done" || j.srt_path) ? `<a class="btn secondary" href="/api/srt/${encodeURIComponent(j.video_key)}/${encodeURIComponent(j.lang)}">Download .srt</a>` : ""}
+                  ${(j.status === "running" || j.status === "queued") ? `<button class="secondary" onclick='cancelJob(${JSON.stringify(j.video_key)}, ${JSON.stringify(j.lang)})'>Cancel</button>` : ""}
+                  ${(j.status === "error" || j.status === "cancelled") && j.source_url ? `<button class="secondary" onclick='retryJob(${JSON.stringify(j.source_url)}, ${JSON.stringify(j.filename || "")}, ${JSON.stringify(j.lang)})'>Retry</button>` : ""}
                   <button class="danger" onclick='deleteJob(${JSON.stringify(j.video_key)}, ${JSON.stringify(j.lang)})'>Delete</button>
                 </div>
               </div>

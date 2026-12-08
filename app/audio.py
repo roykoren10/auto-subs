@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import json
 import subprocess
+import threading
+import wave
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Iterator
 
 from app.config import SUPPORTED_LANGUAGES
 
@@ -148,3 +150,115 @@ def extract_audio_wav(
     if on_progress:
         on_progress(100.0)
     return output_wav
+
+
+SAMPLE_RATE = 16000
+BYTES_PER_SAMPLE = 2  # 16-bit PCM mono
+
+
+def stream_audio_wav_chunks(
+    source: str,
+    tmp_dir: Path,
+    prefix: str,
+    *,
+    audio_index: int = 0,
+    first_chunk_seconds: float = 45.0,
+    chunk_seconds: float = 90.0,
+    cancel_event: threading.Event | None = None,
+) -> Iterator[tuple[int, float, float, Path]]:
+    """
+    Stream 16kHz mono PCM directly from ffmpeg and yield temporary WAV chunks
+    as they arrive: (chunk_idx, start_sec, end_sec, wav_path).
+    Supports instant cancellation via cancel_event.
+    """
+    tmp_dir.mkdir(parents=True, exist_ok=True)
+    cmd = [
+        "ffmpeg",
+        "-nostdin",
+        "-v", "error",
+        "-i", source,
+        "-map", f"0:a:{audio_index}?",
+        "-vn",
+        "-ac", "1",
+        "-ar", str(SAMPLE_RATE),
+        "-f", "s16le",
+        "pipe:1",
+    ]
+
+    proc = subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
+
+    assert proc.stdout is not None
+    read_block = 32768
+    chunk_idx = 0
+    total_bytes_emitted = 0
+    buf = bytearray()
+
+    def _target_bytes(idx: int) -> int:
+        secs = first_chunk_seconds if idx == 0 else chunk_seconds
+        # Ensure even byte count (16-bit samples)
+        return int(secs * SAMPLE_RATE) * BYTES_PER_SAMPLE
+
+    def _write_wav(pcm: bytes, idx: int) -> Path:
+        wav_path = tmp_dir / f"{prefix}_chunk_{idx:04d}.wav"
+        with wave.open(str(wav_path), "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(BYTES_PER_SAMPLE)
+            wf.setframerate(SAMPLE_RATE)
+            wf.writeframes(pcm)
+        return wav_path
+
+    try:
+        while True:
+            if cancel_event and cancel_event.is_set():
+                proc.terminate()
+                break
+
+            data = proc.stdout.read(read_block)
+            if not data:
+                break
+            buf.extend(data)
+
+            needed = _target_bytes(chunk_idx)
+            while len(buf) >= needed:
+                pcm_slice = bytes(buf[:needed])
+                del buf[:needed]
+                start_sec = total_bytes_emitted / (SAMPLE_RATE * BYTES_PER_SAMPLE)
+                total_bytes_emitted += len(pcm_slice)
+                end_sec = total_bytes_emitted / (SAMPLE_RATE * BYTES_PER_SAMPLE)
+                wav_path = _write_wav(pcm_slice, chunk_idx)
+                yield chunk_idx, start_sec, end_sec, wav_path
+                chunk_idx += 1
+                needed = _target_bytes(chunk_idx)
+
+        # Flush remainder if not cancelled
+        if buf and not (cancel_event and cancel_event.is_set()):
+            # Align to sample boundary
+            if len(buf) % BYTES_PER_SAMPLE == 1:
+                buf.pop()
+            if buf:
+                start_sec = total_bytes_emitted / (SAMPLE_RATE * BYTES_PER_SAMPLE)
+                total_bytes_emitted += len(buf)
+                end_sec = total_bytes_emitted / (SAMPLE_RATE * BYTES_PER_SAMPLE)
+                wav_path = _write_wav(bytes(buf), chunk_idx)
+                yield chunk_idx, start_sec, end_sec, wav_path
+
+        if cancel_event and cancel_event.is_set():
+            try:
+                proc.terminate()
+                proc.wait(timeout=3)
+            except Exception:
+                proc.kill()
+            return
+
+        stderr = proc.stderr.read().decode("utf-8", errors="replace") if proc.stderr else ""
+        ret = proc.wait()
+        if ret != 0 and total_bytes_emitted == 0:
+            raise RuntimeError(f"ffmpeg stream extraction failed (code {ret}): {stderr.strip()}")
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()

@@ -21,6 +21,7 @@ class ActiveStream:
     downloaded: int = 0
     progress: float = 0.0
     peers: int = 0
+    paused: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -58,6 +59,7 @@ def _extract_streams_from_stats(stats: dict[str, Any], server_url: str) -> list[
         files = entry.get("files") or []
         downloaded = int(entry.get("downloaded") or 0)
         peers = int(entry.get("peers") or 0)
+        paused = bool(entry.get("swarmPaused", False))
         stream_name = entry.get("streamName") or entry.get("name") or ""
         stream_len = int(entry.get("streamLen") or 0)
 
@@ -83,6 +85,7 @@ def _extract_streams_from_stats(stats: dict[str, Any], server_url: str) -> list[
                         downloaded=downloaded,
                         progress=prog,
                         peers=peers,
+                        paused=paused,
                     )
                 )
         elif stream_name or stream_len:
@@ -96,6 +99,7 @@ def _extract_streams_from_stats(stats: dict[str, Any], server_url: str) -> list[
                     downloaded=downloaded,
                     progress=float(entry.get("progress") or 0.0),
                     peers=peers,
+                    paused=paused,
                 )
             )
 
@@ -160,8 +164,13 @@ def resolve_stream_source(
             if stem and stem in s.filename.lower():
                 return s.stream_url, s.filename
 
-    # Fallback: most active / largest video stream currently loaded in Stremio
-    best = max(streams, key=lambda s: (s.downloaded > 0, s.downloaded, s.length))
+    # If the caller gave us a specific filename or size and NOTHING matched,
+    # do NOT silently attach an unrelated movie from an earlier session.
+    if target_name or video_size:
+        return None, filename
+
+    # Fallback when no filename/size was provided: prefer unpaused active stream
+    best = max(streams, key=lambda s: (not s.paused, s.downloaded > 0, s.downloaded, s.length))
     return best.stream_url, best.filename
 
 

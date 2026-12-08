@@ -188,22 +188,32 @@ def serve_or_generate_srt(request: Request, video_key: str, lang: str):
         "Expires": "0",
     }
 
-    # 1. Serve immediately if already cached
-    cached = worker.get_cached_srt(video_key, lang)
-    if cached:
+    # 1. Serve immediately if completed OR progressively available (partial .srt ready!)
+    existing_srt = worker.get_any_srt(video_key, lang)
+    if existing_srt:
         return PlainTextResponse(
-            cached.read_text(encoding="utf-8"),
+            existing_srt.read_text(encoding="utf-8"),
             media_type="application/x-subrip; charset=utf-8",
             headers=no_cache_headers,
         )
 
-    # 2. Otherwise enqueue (or inspect active) transcription job
+    # 2. Check if another key for the exact same stream URL already generated this language
     video = store.get_video(video_key)
+    reused = worker.find_existing_srt_by_source(video.source_url if video else None, lang)
+    if reused:
+        return PlainTextResponse(
+            reused.read_text(encoding="utf-8"),
+            media_type="application/x-subrip; charset=utf-8",
+            headers=no_cache_headers,
+        )
+
+    # 3. Otherwise enqueue (preempting stale earlier Stremio jobs)
     job = worker.enqueue(
         video_key=video_key,
         lang=lang,
         source_url=video.source_url if video else None,
         filename=video.filename if video else None,
+        from_stremio=True,
     )
 
     lang_name = SUPPORTED_LANGUAGES[lang].name
@@ -218,7 +228,7 @@ def serve_or_generate_srt(request: Request, video_key: str, lang: str):
         pct = int(job.progress)
         msg = (
             f"Auto-Subs: {job.stage} ({pct}%)\n"
-            f"Re-select this {lang_name} track in ~1-2 min • Status: {base}"
+            f"First lines ready in ~15-30s — re-select this {lang_name} track • {base}"
         )
 
     return PlainTextResponse(
@@ -380,7 +390,7 @@ async def api_upload(
 def api_download_srt(video_key: str, lang: str):
     if lang not in SUPPORTED_LANGUAGES:
         raise HTTPException(status_code=404, detail="Unsupported language")
-    cached = worker.get_cached_srt(video_key, lang)
+    cached = worker.get_any_srt(video_key, lang)
     if not cached:
         raise HTTPException(status_code=404, detail="Subtitle not found")
     video = store.get_video(video_key)
@@ -392,10 +402,18 @@ def api_download_srt(video_key: str, lang: str):
     )
 
 
+@app.post("/api/jobs/{video_key}/{lang}/cancel")
+def api_cancel_job(video_key: str, lang: str) -> JSONResponse:
+    job_key = f"{video_key}:{lang}"
+    cancelled = worker.cancel_job(job_key, reason="Cancelled by user")
+    return JSONResponse({"cancelled": cancelled, "job_key": job_key})
+
+
 @app.delete("/api/jobs/{video_key}/{lang}")
 def api_delete_job(video_key: str, lang: str) -> JSONResponse:
     job_key = f"{video_key}:{lang}"
-    cached = worker.get_cached_srt(video_key, lang)
+    worker.cancel_job(job_key, reason="Deleted by user")
+    cached = worker.get_any_srt(video_key, lang)
     if cached and cached.exists():
         cached.unlink()
     store.delete_job(job_key)

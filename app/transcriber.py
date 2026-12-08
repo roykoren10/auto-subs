@@ -125,14 +125,14 @@ def _words_to_cues(
     return cues
 
 
-def transcribe_to_srt(
+def transcribe_wav_to_cues(
     wav_path: Path,
-    output_srt: Path,
     *,
     language: str,
+    time_offset: float = 0.0,
     model_name: str | None = None,
-) -> Path:
-    """Transcribe a 16kHz mono WAV file using mlx-whisper and write a cleanly formatted .srt."""
+) -> list[tuple[float, float, str]]:
+    """Transcribe a 16kHz mono WAV file and return offset subtitle cues (start, end, text)."""
     model = model_name or settings.whisper_model
     result = mlx_whisper.transcribe(
         str(wav_path),
@@ -147,9 +147,7 @@ def transcribe_to_srt(
         verbose=False,
     )
 
-    subs = pysubs2.SSAFile()
     max_chars_per_cue = settings.max_line_chars * settings.max_lines_per_cue
-
     all_words: list[dict[str, Any]] = []
     fallback_segments: list[tuple[float, float, str]] = []
 
@@ -174,7 +172,18 @@ def transcribe_to_srt(
         else fallback_segments
     )
 
-    # Prevent overlapping timestamps between consecutive cues
+    return [(start + time_offset, end + time_offset, text) for start, end, text in cues]
+
+
+def write_cues_to_srt(
+    cues: list[tuple[float, float, str]],
+    output_srt: Path,
+    *,
+    trailing_notice: tuple[float, str] | None = None,
+) -> Path:
+    """Atomically write subtitle cues (and an optional trailing progress notice) to an .srt file."""
+    subs = pysubs2.SSAFile()
+
     for idx, (start, end, text) in enumerate(cues):
         if idx + 1 < len(cues):
             next_start = cues[idx + 1][0]
@@ -193,9 +202,33 @@ def transcribe_to_srt(
             )
         )
 
+    if trailing_notice is not None:
+        notice_start, notice_text = trailing_notice
+        subs.append(
+            pysubs2.SSAEvent(
+                start=int(round(max(0.0, notice_start) * 1000)),
+                end=int(round(5 * 3600 * 1000)),
+                text=notice_text.replace("\n", r"\N"),
+            )
+        )
+
     output_srt.parent.mkdir(parents=True, exist_ok=True)
-    subs.save(str(output_srt), format_="srt", encoding="utf-8")
+    tmp_srt = output_srt.with_suffix(".srt.tmp")
+    subs.save(str(tmp_srt), format_="srt", encoding="utf-8")
+    tmp_srt.replace(output_srt)
     return output_srt
+
+
+def transcribe_to_srt(
+    wav_path: Path,
+    output_srt: Path,
+    *,
+    language: str,
+    model_name: str | None = None,
+) -> Path:
+    """Transcribe a 16kHz mono WAV file using mlx-whisper and write a cleanly formatted .srt."""
+    cues = transcribe_wav_to_cues(wav_path, language=language, model_name=model_name)
+    return write_cues_to_srt(cues, output_srt)
 
 
 def build_status_srt(message: str) -> str:
