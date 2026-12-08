@@ -147,13 +147,11 @@ def _handle_subtitles(
     base = _base_url(request)
     subtitles: list[dict[str, Any]] = []
     for lang_code, cfg in SUPPORTED_LANGUAGES.items():
-        cached = worker.get_cached_srt(video_key, lang_code)
-        sub_id = f"auto-subs-{cfg.stremio_code}-{video_key}"
-        if cached:
-            sub_id += "-ready"
+        # Use a stable per-language ID so Stremio deduplicates when it queries
+        # /subtitles twice (once before videoHash is ready, and once after).
         subtitles.append(
             {
-                "id": sub_id,
+                "id": f"auto-subs-{cfg.stremio_code}",
                 "lang": cfg.stremio_code,
                 "url": f"{base}/subs/{video_key}/{lang_code}.srt",
             }
