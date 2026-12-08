@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Auto-Subs — Local Stremio Whisper Addon</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --card: #161b22;
+      --border: #30363d;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #7c3aed;
+      --accent-hover: #6d28d9;
+      --green: #2ea043;
+      --amber: #d29922;
+      --red: #f85149;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+      padding: 28px 20px 64px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    h1 { margin: 0; font-size: 1.6rem; letter-spacing: -0.02em; }
+    .subtitle { color: var(--muted); font-size: 0.92rem; margin-top: 4px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin-bottom: 18px;
+    }
+    .card h2 {
+      margin: 0 0 12px;
+      font-size: 1.05rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    input[type="text"], select {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 9px 12px;
+      border-radius: 8px;
+      font-size: 0.92rem;
+    }
+    input[type="text"] { flex: 1; min-width: 240px; }
+    button, .btn {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 9px 14px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    button:hover, .btn:hover { background: var(--accent-hover); }
+    button.secondary, .btn.secondary {
+      background: #21262d;
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    button.secondary:hover, .btn.secondary:hover { background: #30363d; }
+    button.danger {
+      background: transparent;
+      border: 1px solid var(--border);
+      color: var(--red);
+      padding: 6px 10px;
+      font-size: 0.8rem;
+    }
+    button.danger:hover { background: rgba(248, 81, 73, 0.12); }
+    .pill {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 600;
+    }
+    .pill.done { background: rgba(46, 160, 67, 0.2); color: #3fb950; }
+    .pill.running { background: rgba(210, 153, 34, 0.2); color: #e3b341; }
+    .pill.queued { background: rgba(124, 58, 237, 0.2); color: #a78bfa; }
+    .pill.error { background: rgba(248, 81, 73, 0.2); color: var(--red); }
+    .manifest-box {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      color: #c9d1d9;
+      flex: 1;
+      overflow-x: auto;
+    }
+    .item {
+      border-top: 1px solid var(--border);
+      padding: 12px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .item:first-child { border-top: none; padding-top: 0; }
+    .item-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .item-title {
+      font-weight: 600;
+      word-break: break-word;
+    }
+    .meta { color: var(--muted); font-size: 0.83rem; }
+    .progress-bar {
+      width: 100%;
+      height: 6px;
+      background: #21262d;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .progress-fill {
+      height: 100%;
+      background: var(--accent);
+      transition: width 0.3s ease;
+    }
+    .empty { color: var(--muted); font-size: 0.9rem; padding: 8px 0; }
+    .lang-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+    .lang-btns button { padding: 6px 11px; font-size: 0.82rem; }
+    .error-msg { color: var(--red); font-size: 0.82rem; }
+    .file-upload {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px dashed var(--border);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Auto-Subs</h1>
+        <div class="subtitle">Local Stremio verbatim subtitle addon • English, French &amp; Hebrew • Apple Silicon <code>mlx-whisper</code></div>
+      </div>
+      <div id="model-badge" class="pill queued">Loading…</div>
+    </header>
+
+    <section class="card">
+      <h2>Install in Stremio</h2>
+      <div class="row">
+        <div id="manifest-url" class="manifest-box">http://127.0.0.1:7000/manifest.json</div>
+        <button class="secondary" onclick="copyManifest()">Copy URL</button>
+        <a id="install-btn" class="btn" href="stremio://127.0.0.1:7000/manifest.json">Install in Stremio</a>
+      </div>
+      <p class="meta" style="margin: 10px 0 0;">
+        In Stremio: open any video, pick <strong>French / English / Hebrew</strong> from <em>Auto-Subs</em> in the subtitle menu. On first play it generates the verbatim <code>.srt</code> (~1–2 min) and caches it permanently. Re-select the track once done.
+      </p>
+    </section>
+
+    <section class="card">
+      <h2>
+        Active Stremio Streams
+        <span id="stremio-status" class="pill queued">Checking 127.0.0.1:11470…</span>
+      </h2>
+      <div id="streams-list" class="empty">No active streams detected on Stremio's local server yet.</div>
+    </section>
+
+    <section class="card">
+      <h2>Manual Transcribe (Local File Path, Stream URL, or Upload)</h2>
+      <div class="row">
+        <input id="manual-source" type="text" placeholder="/path/to/episode.mkv or http://127.0.0.1:11470/..." />
+        <select id="manual-lang">
+          <option value="fr">French (fr)</option>
+          <option value="en">English (en)</option>
+          <option value="he">Hebrew (he)</option>
+        </select>
+        <button onclick="startManual()">Transcribe</button>
+      </div>
+      <div class="file-upload row">
+        <input id="upload-file" type="file" accept="video/*,audio/*,.mkv" />
+        <button class="secondary" onclick="uploadAndTranscribe()">Upload &amp; Transcribe</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Jobs &amp; Cached Subtitles</h2>
+      <div id="jobs-list" class="empty">No jobs yet.</div>
+    </section>
+  </div>
+
+  <script>
+    let latestManifest = "";
+
+    function escapeHtml(s) {
+      return String(s ?? "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    }
+
+    function copyManifest() {
+      if (!latestManifest) return;
+      navigator.clipboard.writeText(latestManifest);
+    }
+
+    async function triggerStream(streamUrl, filename, lang) {
+      await fetch("/api/transcribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ source: streamUrl, filename, lang }),
+      });
+      refresh();
+    }
+
+    async function startManual() {
+      const source = document.getElementById("manual-source").value.trim();
+      const lang = document.getElementById("manual-lang").value;
+      if (!source) return;
+      await fetch("/api/transcribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ source, lang, force: true }),
+      });
+      document.getElementById("manual-source").value = "";
+      refresh();
+    }
+
+    async function uploadAndTranscribe() {
+      const fileInput = document.getElementById("upload-file");
+      const lang = document.getElementById("manual-lang").value;
+      if (!fileInput.files.length) return;
+      const form = new FormData();
+      form.append("file", fileInput.files[0]);
+      form.append("lang", lang);
+      await fetch("/api/upload", { method: "POST", body: form });
+      fileInput.value = "";
+      refresh();
+    }
+
+    async function deleteJob(videoKey, lang) {
+      await fetch(`/api/jobs/${encodeURIComponent(videoKey)}/${encodeURIComponent(lang)}`, {
+        method: "DELETE",
+      });
+      refresh();
+    }
+
+    async function retryJob(sourceUrl, filename, lang) {
+      await fetch("/api/transcribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ source: sourceUrl, filename, lang, force: true }),
+      });
+      refresh();
+    }
+
+    async function refresh() {
+      try {
+        const res = await fetch("/api/status");
+        const data = await res.json();
+
+        latestManifest = data.manifest_url;
+        document.getElementById("manifest-url").textContent = data.manifest_url;
+        document.getElementById("install-btn").href = data.stremio_install_url;
+        document.getElementById("model-badge").textContent = data.whisper_model;
+
+        const stBadge = document.getElementById("stremio-status");
+        if (data.active_streams.length > 0) {
+          stBadge.className = "pill done";
+          stBadge.textContent = `${data.active_streams.length} active stream(s)`;
+        } else {
+          stBadge.className = "pill queued";
+          stBadge.textContent = "Idle (play a video in Stremio)";
+        }
+
+        const streamsEl = document.getElementById("streams-list");
+        if (!data.active_streams.length) {
+          streamsEl.innerHTML = `<div class="empty">No active streams detected on <code>${escapeHtml(data.stremio_server_url)}</code>.</div>`;
+        } else {
+          streamsEl.innerHTML = data.active_streams.map((s) => `
+            <div class="item">
+              <div class="item-head">
+                <div>
+                  <div class="item-title">${escapeHtml(s.filename)}</div>
+                  <div class="meta">${escapeHtml(s.stream_url)} • ${(s.length / 1e6).toFixed(1)} MB • peers: ${s.peers}</div>
+                </div>
+                <div class="lang-btns">
+                  <button onclick='triggerStream(${JSON.stringify(s.stream_url)}, ${JSON.stringify(s.filename)}, "fr")'>French</button>
+                  <button class="secondary" onclick='triggerStream(${JSON.stringify(s.stream_url)}, ${JSON.stringify(s.filename)}, "en")'>English</button>
+                  <button class="secondary" onclick='triggerStream(${JSON.stringify(s.stream_url)}, ${JSON.stringify(s.filename)}, "he")'>Hebrew</button>
+                </div>
+              </div>
+            </div>
+          `).join("");
+        }
+
+        const jobsEl = document.getElementById("jobs-list");
+        if (!data.jobs.length) {
+          jobsEl.innerHTML = `<div class="empty">No transcription jobs yet. Select an Auto-Subs track in Stremio or start one above.</div>`;
+        } else {
+          jobsEl.innerHTML = data.jobs.map((j) => `
+            <div class="item">
+              <div class="item-head">
+                <div>
+                  <div class="item-title">${escapeHtml(j.filename || j.video_key)} <span class="pill ${escapeHtml(j.status)}">${escapeHtml(j.lang.toUpperCase())} • ${escapeHtml(j.status)}</span></div>
+                  <div class="meta">${escapeHtml(j.stage)} ${j.status === "running" ? `(${Math.round(j.progress)}%)` : ""}</div>
+                </div>
+                <div class="row">
+                  ${j.status === "done" ? `<a class="btn secondary" href="/api/srt/${encodeURIComponent(j.video_key)}/${encodeURIComponent(j.lang)}">Download .srt</a>` : ""}
+                  ${j.status === "error" && j.source_url ? `<button class="secondary" onclick='retryJob(${JSON.stringify(j.source_url)}, ${JSON.stringify(j.filename || "")}, ${JSON.stringify(j.lang)})'>Retry</button>` : ""}
+                  <button class="danger" onclick='deleteJob(${JSON.stringify(j.video_key)}, ${JSON.stringify(j.lang)})'>Delete</button>
+                </div>
+              </div>
+              ${j.status === "running" || j.status === "queued" ? `
+                <div class="progress-bar"><div class="progress-fill" style="width:${Math.max(4, j.progress)}%"></div></div>
+              ` : ""}
+              ${j.error ? `<div class="error-msg">${escapeHtml(j.error)}</div>` : ""}
+            </div>
+          `).join("");
+        }
+      } catch (e) {
+        console.error(e);
+      }
+    }
+
+    refresh();
+    setInterval(refresh, 2500);
+  </script>
+</body>
+</html>
