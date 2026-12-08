@@ -43,7 +43,7 @@ STREMIO_TO_LANG: dict[str, str] = {
 @dataclass
 class Settings:
     host: str = os.getenv("AUTO_SUBS_HOST", "0.0.0.0")
-    port: int = int(os.getenv("AUTO_SUBS_PORT", "7000"))
+    port: int = int(os.getenv("AUTO_SUBS_PORT", "7123"))
     stremio_server_url: str = os.getenv("STREMIO_SERVER_URL", "http://127.0.0.1:11470").rstrip("/")
     whisper_model: str = os.getenv("WHISPER_MODEL", "mlx-community/whisper-large-v3-turbo")
     data_dir: Path = Path(os.getenv("AUTO_SUBS_DATA_DIR", str(Path(__file__).resolve().parent.parent / "data")))

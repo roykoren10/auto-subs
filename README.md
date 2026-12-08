@@ -13,7 +13,7 @@ Built to solve a common language-learning problem: official subtitles on movies 
 - **Fast on Apple Silicon** — Uses `mlx-whisper` (`mlx-community/whisper-large-v3-turbo` by default) running on Apple Metal GPU (~1 min for a 45-min episode on M4 Pro).
 - **Smart Audio Track Selection** — Automatically picks the French, English, or Hebrew audio track using `ffprobe` when a video has multiple audio streams.
 - **Permanent Local Cache** — Generated `.srt` files are cached by `videoHash` / `filename` so rewatches load instantly.
-- **Local Web Dashboard** (`http://127.0.0.1:7000`) — Monitor live extraction/transcription progress, view active Stremio streams, download `.srt` files, or manually transcribe local video files and URLs.
+- **Local Web Dashboard** (`http://127.0.0.1:7123`) — Monitor live extraction/transcription progress, view active Stremio streams, download `.srt` files, or manually transcribe local video files and URLs.
 
 ---
 
@@ -44,7 +44,7 @@ pip install -r requirements.txt
 python run.py
 ```
 
-Then open **`http://127.0.0.1:7000`** in your browser and click **Install in Stremio** (or paste `http://127.0.0.1:7000/manifest.json` into Stremio's Addons search bar).
+Then open **`http://127.0.0.1:7123`** in your browser and click **Install in Stremio** (or paste `http://127.0.0.1:7123/manifest.json` into Stremio's Addons search bar).
 
 ---
 
@@ -52,7 +52,7 @@ Then open **`http://127.0.0.1:7000`** in your browser and click **Install in Str
 
 1. Start playing a video in Stremio Desktop.
 2. Open the **Subtitles** menu and pick **French**, **English**, or **Hebrew** under **Auto-Subs**.
-3. **First time for that video:** Auto-Subs starts extracting the audio and transcribing it in the background (progress is visible at `http://127.0.0.1:7000`) and displays a short status notice in the player.
+3. **First time for that video:** Auto-Subs starts extracting the audio and transcribing it in the background (progress is visible at `http://127.0.0.1:7123`) and displays a short status notice in the player.
 4. Once finished (~1–2 minutes for an episode), toggle/re-select the subtitle track — the verbatim `.srt` loads immediately and stays cached for future playback.
 
 > **Tip (Local Media Folder):** If your videos already live on disk on your Mac/server, set `AUTO_SUBS_MEDIA_DIR=/path/to/videos` before starting `run.py` so Auto-Subs reads directly from disk even faster.
@@ -64,7 +64,7 @@ Then open **`http://127.0.0.1:7000`** in your browser and click **Install in Str
 | Variable | Default | Description |
 | :--- | :--- | :--- |
 | `AUTO_SUBS_HOST` | `0.0.0.0` | Bind host (`0.0.0.0` lets Stremio on your TV/LAN connect too) |
-| `AUTO_SUBS_PORT` | `7000` | HTTP server port |
+| `AUTO_SUBS_PORT` | `7123` | HTTP server port |
 | `STREMIO_SERVER_URL` | `http://127.0.0.1:11470` | Stremio local streaming server URL |
 | `WHISPER_MODEL` | `mlx-community/whisper-large-v3-turbo` | Hugging Face MLX Whisper model repo |
 | `AUTO_SUBS_DATA_DIR` | `./data` | Directory for SQLite state and cached `.srt` files |
